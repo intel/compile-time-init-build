@@ -76,15 +76,12 @@ struct graph_builder : stdx::with_shrunk_name<Name> {
                      Node n) { g.put(Output::template create_node<Nexus>(n)); },
                  nodes);
 
-        auto const named_nodes =
-            stdx::apply_indices<stdx::constant_name_of_t>(nodes);
+        auto const named_nodes = stdx::apply_indices<detail::node_id_t>(nodes);
         for_each(
             [&]<typename Lhs, typename Rhs, typename Cond>(
                 dsl::edge<Lhs, Rhs, Cond> const &) {
-                auto const lhs =
-                    get<stdx::constant_name_of_t<Lhs>>(named_nodes);
-                auto const rhs =
-                    get<stdx::constant_name_of_t<Rhs>>(named_nodes);
+                auto const lhs = get<detail::node_id_t<Lhs>>(named_nodes);
+                auto const rhs = get<detail::node_id_t<Rhs>>(named_nodes);
 
                 using lhs_t = std::remove_cvref_t<decltype(lhs)>;
                 using rhs_t = std::remove_cvref_t<decltype(rhs)>;
@@ -184,38 +181,54 @@ struct graph_builder : stdx::with_shrunk_name<Name> {
                       (error_join<leftover_edges_t, "\n"_ctst>));
     }
 
+    // Use mp11 sets to compare identity types for membership and duplicate checks.
+    // Names are only formed for the error messages.
+    template <typename IdSet> struct not_in_q {
+        template <typename N>
+        using fn = boost::mp11::mp_not<
+            boost::mp11::mp_set_contains<IdSet, detail::node_id_t<N>>>;
+    };
+    template <typename Ids> struct duplicated_q {
+        template <typename N>
+        using fn = std::bool_constant<(
+            boost::mp11::mp_count<Ids, detail::node_id_t<N>>::value > 1)>;
+    };
+    struct same_id_q {
+        template <typename A, typename B>
+        using fn = std::is_same<detail::node_id_t<A>, detail::node_id_t<B>>;
+    };
+    template <typename L>
+    using names_of_t = boost::mp11::mp_apply<
+        stdx::tuple, boost::mp11::mp_transform<stdx::constant_name_of_t, L>>;
+
     // NOLINTNEXTLINE (readability-function-cognitive-complexity)
     constexpr static void check_for_missing_nodes(auto nodes,
                                                   auto mentioned_nodes) {
-        constexpr auto get_name =
-            []<typename N>(N) -> stdx::constant_name_of_t<N> {
-            return stdx::constant_name_of_v<N>;
-        };
-        auto node_names = stdx::transform(get_name, nodes);
-        auto mentioned_node_names = stdx::transform(get_name, mentioned_nodes);
+        using node_list_t =
+            boost::mp11::mp_rename<decltype(nodes), boost::mp11::mp_list>;
+        using mentioned_list_t = boost::mp11::mp_unique<
+            boost::mp11::mp_rename<decltype(mentioned_nodes),
+                                   boost::mp11::mp_list>>;
+        using node_ids_t = boost::mp11::mp_transform<detail::node_id_t, node_list_t>;
+        using node_id_set_t = boost::mp11::mp_unique<node_ids_t>;
 
-        using node_names_t = decltype(stdx::to_sorted_set(node_names));
-        using mentioned_node_names_t =
-            decltype(stdx::to_sorted_set(mentioned_node_names));
         using missing_nodes_t =
-            boost::mp11::mp_set_difference<mentioned_node_names_t,
-                                           node_names_t>;
+            boost::mp11::mp_copy_if_q<mentioned_list_t, not_in_q<node_id_set_t>>;
         STATIC_ASSERT(
-            (std::is_same_v<node_names_t, mentioned_node_names_t>),
+            (boost::mp11::mp_empty<missing_nodes_t>::value),
             "One or more steps are referenced in the flow ({}) but not "
             "explicitly added with the * operator. The missing steps are: "
             "{}.",
-            Name, error_join<missing_nodes_t>);
+            Name, error_join<names_of_t<missing_nodes_t>>);
 
-        auto duplicates = stdx::transform(
-            [](auto e) { return stdx::get<0>(e); },
-            stdx::filter<is_duplicated>(stdx::gather(node_names)));
-        using duplicate_nodes_t = decltype(duplicates);
+        using duplicate_nodes_t = boost::mp11::mp_unique_if_q<
+            boost::mp11::mp_copy_if_q<node_list_t, duplicated_q<node_ids_t>>,
+            same_id_q>;
         STATIC_ASSERT(
-            stdx::tuple_size_v<duplicate_nodes_t> == 0,
+            (boost::mp11::mp_empty<duplicate_nodes_t>::value),
             "One or more steps in the flow ({}) are explicitly added more than "
             "once using the * operator. The duplicate steps are: {}.",
-            Name, error_join<duplicate_nodes_t>);
+            Name, error_join<names_of_t<duplicate_nodes_t>>);
     }
 
     template <typename Nexus = void, typename Graph>

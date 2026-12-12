@@ -27,6 +27,7 @@ template <typename Source, typename Dest, typename Cond> struct edge {
 
 template <auto Name> struct node_reference : stdx::with_shrunk_name<Name> {
     using is_subgraph = void;
+    using id_t = decltype(Name);
     constexpr static auto identity = subgraph_identity::REFERENCE;
 };
 
