@@ -31,6 +31,7 @@ struct rt_step {
 template <auto Name, bool IsReference = true>
 struct ct_step : rt_step, stdx::with_shrunk_name<Name> {
     using is_subgraph = void;
+    using id_t = decltype(Name);
 
     constexpr static auto identity = flow::dsl::subgraph_identity::VALUE;
     constexpr static auto condition = cib::detail::always_condition;

@@ -17,6 +17,7 @@ struct ct_node : stdx::with_shrunk_name<Name> {
     using is_subgraph = void;
     using func_t = F;
     using cond_t = Cond;
+    using id_t = decltype(Name);
 
     constexpr static auto ct_type = Type;
     constexpr static auto identity = Identity;

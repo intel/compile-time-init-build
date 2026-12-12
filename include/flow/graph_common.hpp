@@ -3,33 +3,37 @@
 #include <stdx/ct_string.hpp>
 
 #include <boost/mp11/algorithm.hpp>
+#include <boost/mp11/list.hpp>
 
 #include <algorithm>
 #include <cstddef>
 #include <type_traits>
 
 namespace flow {
+namespace detail {
+template <typename N> using node_id_t = typename N::id_t;
+
+template <typename E> using edge_src_id_t = node_id_t<typename E::source_t>;
+template <typename E> using edge_dst_id_t = node_id_t<typename E::dest_t>;
+} // namespace detail
+
+// The largest number of edges touching any one node. Counting identity types
+// with mp_count avoids instantiating anything per (node, edge) pair.
 [[nodiscard]] constexpr auto edge_size(auto const &nodes, auto const &edges)
     -> std::size_t {
-    auto const edge_capacities = transform(
-        [&]<typename N>(N const &) {
-            return edges.fold_left(
-                std::size_t{}, []<typename E>(auto acc, E const &) {
-                    if constexpr (stdx::name_of_v<typename E::source_t> ==
-                                      stdx::name_of_v<N> or
-                                  stdx::name_of_v<typename E::dest_t> ==
-                                      stdx::name_of_v<N>) {
-                        return ++acc;
-                    } else {
-                        return acc;
-                    }
-                });
-        },
-        nodes);
-
-    return edge_capacities.fold_left(std::size_t{1}, [](auto acc, auto next) {
-        return std::max(acc, next);
-    });
+    namespace mp = boost::mp11;
+    using edge_list =
+        mp::mp_rename<std::remove_cvref_t<decltype(edges)>, mp::mp_list>;
+    using endpoints =
+        mp::mp_append<mp::mp_transform<detail::edge_src_id_t, edge_list>,
+                      mp::mp_transform<detail::edge_dst_id_t, edge_list>>;
+    using node_list =
+        mp::mp_rename<std::remove_cvref_t<decltype(nodes)>, mp::mp_list>;
+    return []<typename... Ns>(mp::mp_list<Ns...>) {
+        return std::max({std::size_t{1},
+                         std::size_t{mp::mp_count<
+                             endpoints, detail::node_id_t<Ns>>::value}...});
+    }(node_list{});
 }
 
 namespace detail {
