@@ -5,6 +5,7 @@
 
 #include <string>
 #include <string_view>
+#include <type_traits>
 
 namespace {
 auto actual = std::string{};
@@ -220,6 +221,15 @@ TEST_CASE("reference vs non-reference", "[graph_builder]") {
 TEST_CASE("reference in order with non-reference added twice",
           "[graph_builder]") {
     check_flow<(*a >> b) && (*b)>("ab");
+}
+
+TEST_CASE("string reference and value share an identity", "[graph_builder]") {
+    using namespace flow::dsl::literals;
+    STATIC_REQUIRE(std::is_same_v<flow::detail::node_id_t<decltype("a"_ref)>,
+                                  flow::detail::node_id_t<decltype(*a)>>);
+    STATIC_REQUIRE(
+        not std::is_same_v<flow::detail::node_id_t<decltype("b"_ref)>,
+                           flow::detail::node_id_t<decltype(*a)>>);
 }
 
 #endif
