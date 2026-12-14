@@ -58,7 +58,7 @@ template <typename Config> struct nexus {
                 []<typename... Args>(boost::mp11::mp_list<Args...>) {
                     cib::invoke_service<stdx::name_of_v<T>, R, Args...> =
                         [](Args... args) -> R {
-                        return service<stdx::name_of_v<T>>(
+                        return service<T>(
                             std::forward<std::remove_cvref_t<Args>>(args)...);
                     };
                 }(stdx::args_t<F, boost::mp11::mp_list>{});
