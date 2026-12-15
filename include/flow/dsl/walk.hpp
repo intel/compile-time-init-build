@@ -140,8 +140,14 @@ template <typename... Ns, typename Leaves>
 
 namespace flow::dsl {
 template <typename T> [[nodiscard]] constexpr auto get_nodes(T const &t) {
-    return detail::pick_nodes(detail::nodes_of_t<std::remove_cvref_t<T>>{},
-                              detail::collect_node_values(t));
+    using nodes_t = detail::nodes_of_t<std::remove_cvref_t<T>>;
+    if constexpr (boost::mp11::mp_all_of<nodes_t, std::is_empty>::value) {
+        // stateless nodes carry no data and can be constructed from their
+        // types, saving compile-time
+        return detail::to_tuple_v<nodes_t>;
+    } else {
+        return detail::pick_nodes(nodes_t{}, detail::collect_node_values(t));
+    }
 }
 
 template <typename T>
